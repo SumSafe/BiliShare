@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="logo.png" alt="BiliShare" width="180">
+</div>
+
 # 分享给好友 · B站视频多选分享
 
 一个浏览器扩展：在 B 站视频页**悬停「分享」按钮**即可弹出选人面板，像抖音一样挑好友、附一句评价再发出去。
