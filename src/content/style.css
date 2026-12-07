@@ -1,0 +1,1245 @@
+/*
+ * 分享给好友 —— 样式表
+ *
+ * 全部取用 B 站官方设计令牌（由页面加载的 bili-theme/map.css 提供）：
+ *   --brand_blue / --brand_pink / --text1..3 / --bg1..3 / --line_light|regular|bold
+ * 因此本面板与 B 站原生 UI 在色彩、圆角、阴影、字号上完全一致。
+ * 命名统一使用 .bsf- 前缀，避免与站点样式冲突。
+ *
+ * 宽度策略：
+ *   .video-share-dropdown 是 flex 列容器，宽度由原生子区块决定（实测 514px）。
+ *   原生 .dropdown-top 的内容区宽 454px（padding 30px 30px 12px，content-box）。
+ *   因此本面板用同一套 padding 与内容宽度，使面板与原生预览区左右严格对齐，
+ *   切换页签时浮层宽度不发生任何跳动。
+ *
+ * 高度策略：
+ *   原生浮层 .video-share-popover 是 overflow:hidden 的，
+ *   面板一旦高过一屏，超出的部分会被直接裁掉 —— 底部的「发送」按钮会掉到视口外。
+ *   因此面板容器的 max-height 由 layout.js 按视口实测写入 --bsf-panel-max-height，
+ *   再由 flex 布局把剩余空间分给唯一的滚动区（.bsf-scroll）。
+ */
+
+.bsf-slot {
+  box-sizing: border-box;
+  width: 514px;
+  background: var(--bg1, #fff);
+  flex: 0 0 auto;
+}
+
+/*
+ * 面板容器：flex 列容器。
+ * max-height 来自 layout.js 的实测值（视口高度 - 触发器位置 - 组合区固定块），
+ * overflow:hidden 保证超出部分不会溢出到原生浮层之外。
+ */
+.bsf-body {
+  box-sizing: border-box;
+  width: 514px;
+  padding: 12px 30px 0;
+  background: var(--bg1, #fff);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--bsf-panel-max-height, none);
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.bsf-root {
+  /* 令牌兜底，防止站点主题未加载时样式塌陷 */
+  --bsf-blue: var(--brand_blue, #00aeec);
+  --bsf-blue-hover: #00b8f6;
+  --bsf-pink: var(--brand_pink, #fb7299);
+  --bsf-text1: var(--text1, #18191c);
+  --bsf-text2: var(--text2, #61666d);
+  --bsf-text3: var(--text3, #9499a0);
+  --bsf-bg1: var(--bg1, #fff);
+  --bsf-bg2: var(--bg2, #f6f7f8);
+  --bsf-bg3: var(--bg3, #f1f2f3);
+  --bsf-line-light: var(--line_light, #f6f7f8);
+  --bsf-line-regular: var(--line_regular, #e3e5e7);
+  --bsf-line-bold: var(--line_bold, #c9ccd0);
+
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS_Regular', 'Helvetica Neue',
+    'Microsoft YaHei', sans-serif;
+  color: var(--bsf-text1);
+
+  /*
+   * .bsf-root 自身也要能收缩，否则它会把 .bsf-body 的 max-height 顶破。
+   * min-height:0 是必需的 —— flex item 默认 min-height:auto 会解析为「内容最小尺寸」。
+   */
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/*
+ * 关键：.bsf-root 是 flex 列容器，默认 flex-shrink:1。
+ * 当内容总高超出浮层可用高度时，子项会被压缩（搜索框甚至塌成 0×0）。
+ * 这里让所有直接子项都不参与收缩，高度交给内部滚动区自己控制。
+ */
+.bsf-root > * {
+  flex: 0 0 auto;
+}
+
+/* ------------------------------------------------------------ 顶部标签栏 */
+
+.bsf-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 30px;
+  height: 42px;
+  border-bottom: 1px solid var(--bsf-line-light);
+  background: var(--bsf-bg1);
+}
+
+.bsf-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--bsf-text2);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s;
+}
+
+.bsf-tab:hover {
+  color: var(--bsf-text1);
+}
+
+.bsf-tab.is-active {
+  color: var(--bsf-text1);
+  font-weight: 500;
+}
+
+.bsf-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--bsf-blue);
+}
+
+/* ------------------------------------------------------------ 视图容器 */
+
+.bsf-view {
+  display: none;
+  background: var(--bsf-bg1);
+}
+
+.bsf-view.is-active {
+  display: block;
+}
+
+/*
+ * 唯一的滚动区：好友列表（最近联系人 + 我的关注 + 加载更多）。
+ *
+ * flex 里要让子项正确收缩，必须同时写 flex:1 1 auto 与 min-height:0 ——
+ * flex item 默认 min-height:auto 会解析为「内容最小尺寸」，
+ * 不加 min-height:0 的话内容一高就会把容器撑破（overflow:hidden 只能裁不能滚）。
+ *
+ * max-height 同样由 layout.js 实测写入，作为 flex 分配之外的第二道保险。
+ */
+.bsf-root > .bsf-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  max-height: var(--bsf-scroll-max-height, none);
+
+  /*
+   * 隐藏浏览器自带的垂直滚动条。
+   *
+   * 面板只有 514px 宽，一根 8px 的滚动条压在右侧很突兀，
+   * 而好友列表被裁断的末行本身就是「下面还有」的提示。
+   *
+   * 两套写法必须同时给：
+   *   · scrollbar-width:none —— 标准属性，Firefox 64+ / Chrome 121+ / Safari 18.2+；
+   *   · ::-webkit-scrollbar{display:none} —— 老版本 Chromium / Safari 走这条；
+   * 两者都是「隐藏」，不存在「设置 scrollbar-color 后忽略 webkit 伪元素」的互斥问题
+   * （那条互斥只出现在**美化**滚动条时）。
+   *
+   * 隐藏的是滚动条，不是滚动能力：滚轮、触控板、键盘都照常能滚。
+   */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.bsf-root > .bsf-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * 搜索期间锁住列表高度。
+ *
+ * 搜索结果通常比「最近联系人 + 我的关注」矮一大截，
+ * 放任面板变矮会让原生浮层（Popper）重新摆放，
+ * 浮层在指针底下平移 —— 用户明明还在面板里，浮层却像消失了。
+ *
+ * 锁住高度 = 面板几何保持不变 = 浮层不会重摆 = 搜索的体验和评价框一致。
+ * flex 改成 0 0 auto 是必须的：否则 flex-shrink 会在内容变高时把高度压回去。
+ */
+.bsf-root > .bsf-scroll.is-locked {
+  flex: 0 0 auto;
+}
+
+/* ------------------------------------------------------------ 搜索框 */
+
+.bsf-search {
+  position: relative;
+  padding: 12px 16px 8px;
+}
+
+/*
+ * 输入框统一有可见的描边。
+ *
+ * 之前这里写的是 `border: 1px solid transparent` —— 默认态完全透明，
+ * 面板里两个输入框（搜索框 / 评价框）就都成了「凭空浮在那儿」的白块，
+ * 用户得靠猜才知道能点、能打字。
+ *
+ * 成熟组件的做法（Ant Design / Element Plus 的 Input 默认态）：
+ *   常驻描边（--line_regular）→ hover 加深（--line_bold）→ focus 变品牌色 + 光环。
+ * 这样眼睛第一眼就能定位到「这是一个可以输入的框」。
+ */
+.bsf-search-input {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px 0 32px;
+  border: 1px solid var(--bsf-line-bold);
+  border-radius: 6px;
+  background: var(--bsf-bg1);
+  color: var(--bsf-text1);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.bsf-search-input::placeholder {
+  color: var(--bsf-text3);
+}
+
+.bsf-search-input:hover {
+  border-color: var(--bsf-blue);
+}
+
+.bsf-search-input:focus {
+  border-color: var(--bsf-blue);
+  background: var(--bsf-bg1);
+  box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.14);
+}
+
+.bsf-search-icon {
+  position: absolute;
+  left: 27px;
+  top: 50%;
+  margin-top: -7px;
+  width: 14px;
+  height: 14px;
+  color: var(--bsf-text3);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ 分区标题 */
+
+.bsf-section {
+  padding: 4px 16px 0;
+  font-size: 12px;
+  color: var(--bsf-text3);
+  line-height: 22px;
+}
+
+.bsf-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bsf-section-count {
+  color: var(--bsf-line-bold);
+}
+
+/*
+ * 分区标题右侧的「清空」等轻量操作。
+ * 颜色压到 text3，hover 才亮起 —— 不抢好友列表的视觉重心。
+ */
+.bsf-section-clear {
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--bsf-text3);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.bsf-section-clear:hover {
+  color: var(--bsf-blue);
+}
+
+/* ------------------------------------------------------------ 最近联系人（横排） */
+
+/*
+ * 外层容器只做定位用 —— 左右翻页箭头相对它绝对定位。
+ */
+.bsf-recent-wrap {
+  position: relative;
+}
+
+/*
+ * 横向头像条。
+ *
+ * 这一栏要能左右翻找：容器宽度有限，被挡在右边的人必须拖得出来。
+ *   · cursor:grab + 拖动脚本（drag-scroll.js）→ 鼠标按住即可拖动
+ *   · touch-action:pan-y → 纵向滑动仍然交给外层列表，横向由我们接管
+ *   · 滚动条同样隐藏（横向滚动条在 72px 高的头像条里太占地方）
+ */
+.bsf-recent {
+  display: flex;
+  gap: 12px;
+  padding: 8px 16px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.bsf-recent::-webkit-scrollbar {
+  display: none;
+}
+
+.bsf-recent.is-dragging {
+  cursor: grabbing;
+}
+
+/*
+ * 左右翻页箭头（Element Plus Carousel 的 arrow 模式）。
+ *
+ * 横向条没有滚动条时，普通鼠标用户只能靠 Shift+滚轮 —— 没人知道这件事，
+ * 所以必须给一个看得见的翻页入口。
+ * 默认隐藏，由 drag-scroll.js 按溢出状态挂上 has-overflow-* 类来显示。
+ */
+.bsf-recent-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--bsf-bg1);
+  color: var(--bsf-text2);
+  box-shadow:
+    0 0 0 1px var(--bsf-line-regular),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    box-shadow 0.2s;
+}
+
+.bsf-recent-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bsf-recent-arrow:hover {
+  color: var(--bsf-blue);
+  box-shadow:
+    0 0 0 1px var(--bsf-blue),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.bsf-recent-arrow--prev {
+  left: 8px;
+  transform: translateY(-50%);
+}
+
+.bsf-recent-arrow--next {
+  right: 8px;
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.bsf-recent-wrap.has-overflow .bsf-recent-arrow {
+  display: flex;
+}
+
+/* 已经到头的那一侧不显示箭头 */
+.bsf-recent-wrap:not(.has-overflow-start) .bsf-recent-arrow--prev,
+.bsf-recent-wrap:not(.has-overflow-end) .bsf-recent-arrow--next {
+  display: none;
+}
+
+/*
+ * 边缘渐隐：内容被裁断的那一侧蒙一层渐变，提示「那边还有」。
+ * 遮罩固定在可视区（不随内容滚动），到头后由 JS 摘掉对应的类。
+ */
+.bsf-recent-wrap.has-overflow-start .bsf-recent {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 100%);
+}
+
+.bsf-recent-wrap.has-overflow-end .bsf-recent {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+}
+
+.bsf-recent-wrap.has-overflow-start.has-overflow-end .bsf-recent {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 20px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 20px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
+}
+
+.bsf-recent-item {
+  flex: 0 0 auto;
+  width: 72px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.bsf-recent-name {
+  width: 100%;
+  font-size: 12px;
+  color: var(--bsf-text2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ 用户网格（抖音式） */
+
+/*
+ * 网格本身不再单独滚动 —— 滚动交给上层的 .bsf-scroll 统一处理，
+ * 这样整块列表只有一根原生滚动条，页面高度也不会出现两层滚动区互相打架。
+ */
+.bsf-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px 4px;
+  padding: 8px 16px 12px;
+}
+
+/* 空态 / 加载态占满整行，不要挤在第一格里 */
+.bsf-grid > .bsf-state {
+  grid-column: 1 / -1;
+}
+
+.bsf-user {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  /* 网格项默认 min-width:auto，昵称过长会撑破列宽并挤出横向滚动条 */
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bsf-user-avatar {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--brand_blue, #00aeec);
+  transition: box-shadow 0.18s;
+}
+
+/*
+ * 标签容器：头像本身 overflow:hidden 会裁掉标签，
+ * 所以用一个外层定位盒子把标签举到头像顶部之外。
+ */
+.bsf-user-avatar-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.bsf-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  /* 头像加载失败时用占位色，不要把 alt 文字显示出来 */
+  font-size: 0;
+  color: transparent;
+}
+
+/* 头像加载失败时的首字母占位 */
+.bsf-user-avatar::after {
+  content: attr(data-initial);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.bsf-user-avatar.has-image::after {
+  content: none;
+}
+
+.bsf-user.is-selected .bsf-user-avatar {
+  box-shadow: 0 0 0 2px var(--bsf-blue);
+}
+
+.bsf-user-check {
+  /*
+   * 位置：骑在头像圆的右下角（圆与外接方框的 45° 交点处）。
+   *
+   * 为什么挂在 .bsf-user-avatar-wrap 而不是 .bsf-user-avatar 里：
+   * 头像自身是 overflow:hidden + border-radius:50% 的圆形裁切区，
+   * 角标放在它内部会被圆弧切掉一块 —— 看上去永远缺一角、显示不全。
+   * 挪到外层定位盒就没有裁切，角标完整可见。
+   *
+   * 数值推导（头像 44×44，圆心 22,22，半径 22）：
+   *   圆周 45° 点 = 22 + 22/√2 ≈ 37.6
+   *   角标 18×18（border-box，含 2px 白描边），盒心落在 37.6
+   *   → right/bottom = 44 - (37.6 + 9) ≈ -2.6，取 -3px
+   */
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bsf-blue);
+  /* 白描边把角标与头像边缘分开，避免糊在一起 */
+  border: 2px solid var(--bsf-bg1);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.bsf-user.is-selected .bsf-user-check {
+  display: flex;
+}
+
+.bsf-user-check svg {
+  width: 10px;
+  height: 10px;
+  color: #fff;
+}
+
+.bsf-user-name {
+  width: 100%;
+  font-size: 12px;
+  color: var(--bsf-text2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsf-user.is-selected .bsf-user-name {
+  color: var(--bsf-text1);
+}
+
+.bsf-user-tag {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  /* 贴在头像顶部（头像 44px 高，标签 16px，向上偏移 12px） */
+  bottom: 38px;
+  padding: 0 4px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 2px;
+  background: var(--bsf-pink);
+  color: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.bsf-user-tag--mutual {
+  background: var(--bsf-blue);
+}
+
+/* ------------------------------------------------------------ 加载更多 */
+
+.bsf-more {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 0 16px 12px;
+  height: 30px;
+  border: 1px solid var(--bsf-line-regular);
+  border-radius: 6px;
+  background: var(--bsf-bg1);
+  color: var(--bsf-text2);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.bsf-more:hover {
+  border-color: var(--bsf-blue);
+  color: var(--bsf-blue);
+}
+
+/* ------------------------------------------------------------ 转发到动态 */
+
+.bsf-repost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: calc(100% - 32px);
+  margin: 8px 16px 0;
+  height: 32px;
+  border: 1px solid var(--bsf-line-regular);
+  border-radius: 6px;
+  background: var(--bsf-bg1);
+  color: var(--bsf-text2);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.bsf-repost:hover:not(:disabled) {
+  border-color: var(--bsf-pink);
+  color: var(--bsf-pink);
+}
+
+.bsf-repost:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bsf-repost.is-busy {
+  color: var(--bsf-text3);
+}
+
+.bsf-repost-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
+}
+
+.bsf-repost-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------------------ 底部：评价 + 发送 */
+
+.bsf-footer {
+  /*
+   * box-sizing 必需：负边距 + calc(100% + 60px) 的写法是 content-box 时，
+   * 还会再叠加左右各 16px 的 padding，实际宽度变成 546px，
+   * 超出原生浮层 514px 的部分会被 overflow:hidden 直接裁掉 ——
+   * 「发送」按钮的右半边就是因此被切掉的。
+   */
+  box-sizing: border-box;
+  border-top: 1px solid var(--bsf-line-light);
+  background: var(--bsf-bg2);
+  padding: 10px 16px 12px;
+  margin: 12px -30px 0;
+  width: calc(100% + 60px);
+}
+
+.bsf-comment-wrap {
+  position: relative;
+  margin-bottom: 8px;
+}
+
+/*
+ * 评价输入框：描边规则与搜索框完全一致（见上面的说明）。
+ * 「一致」不只是视觉上的 —— 用户在任意一个框里打字，
+ * 面板都不该有反应差异。
+ */
+.bsf-comment {
+  width: 100%;
+  min-height: 54px;
+  max-height: 108px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--bsf-line-bold);
+  border-radius: 6px;
+  background: var(--bsf-bg1);
+  color: var(--bsf-text1);
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 18px;
+  resize: none;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.bsf-comment::placeholder {
+  color: var(--bsf-text3);
+}
+
+.bsf-comment:hover {
+  border-color: var(--bsf-blue);
+}
+
+.bsf-comment:focus {
+  border-color: var(--bsf-blue);
+  box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.14);
+}
+
+.bsf-comment-count {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: 11px;
+  color: var(--bsf-text3);
+}
+
+.bsf-comment-count.is-over {
+  color: #f85a54;
+}
+
+.bsf-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bsf-selected-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--bsf-text3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsf-send {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bsf-blue);
+  color: #fff;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.bsf-send:hover:not(:disabled) {
+  background: var(--bsf-blue-hover);
+}
+
+.bsf-send:disabled {
+  background: var(--bsf-line-bold);
+  color: #fff;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ 状态占位 */
+
+.bsf-state {
+  padding: 40px 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--bsf-text3);
+}
+
+.bsf-state-icon {
+  margin: 0 auto 12px;
+  width: 44px;
+  height: 44px;
+  color: var(--bsf-line-bold);
+}
+
+.bsf-login {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin-top: 14px;
+  padding: 0 18px;
+  border-radius: 6px;
+  background: var(--bsf-blue);
+  color: #fff;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+.bsf-login:hover {
+  background: var(--bsf-blue-hover);
+}
+
+.bsf-spinner {
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 12px;
+  border: 2px solid var(--bsf-line-regular);
+  border-top-color: var(--bsf-blue);
+  border-radius: 50%;
+  animation: bsf-spin 0.7s linear infinite;
+}
+
+@keyframes bsf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------ 结果提示 */
+
+.bsf-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 16px;
+  font-size: 12px;
+  line-height: 17px;
+  border-top: 1px solid var(--bsf-line-light);
+}
+
+.bsf-result--warn {
+  background: rgba(249, 115, 22, 0.1);
+  color: #c4560b;
+}
+
+.bsf-result--err {
+  background: rgba(248, 90, 84, 0.1);
+  color: #d4302b;
+}
+
+.bsf-result-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+
+.bsf-result-close {
+  margin-left: auto;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.bsf-result-close:hover {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------ 滚动条 */
+
+/*
+ * 面板里的滚动条一律隐藏（见 .bsf-root > .bsf-scroll 的说明）。
+ *
+ * 这里刻意**不**自绘滚动条：
+ *   · 写 ::-webkit-scrollbar 会把 macOS 的 overlay 滚动条切换成经典滚动条并始终可见 ——
+ *     那正是「把浏览器原生的滚轮控件展示出来」；
+ *   · 写 scrollbar-color / scrollbar-width:thin 又会忽略 ::-webkit-scrollbar 伪元素，
+ *     两套写法必须互斥，很容易踩坑；
+ *   · 与其两套互斥写法 + 一堆降级分支，不如统一用 display:none 收干净，
+ *     内容依然能滚（滚轮 / 触控板 / 键盘）。
+ */
+
+/* ------------------------------------------------------------ 最近分享人合集 */
+
+/*
+ * 「上次分享」的那批人的叠放头像（抖音的做法）。
+ *
+ * 形态取自 Ant Design 的 Avatar.Group：
+ *   · groupOverlapping —— 用负 margin 让头像互相叠压，
+ *     叠压处靠 2px 的背景色描边分隔，一眼能看出「叠在一起的几张脸」；
+ *   · 超过 3 人时折叠成 +N（对应 Element Plus 的 maxCollapseAvatars）。
+ *
+ * 选中态：所有成员都被选中时，描边从背景色变成品牌蓝 —— 与好友头像的选中反馈一致。
+ */
+.bsf-group {
+  flex: 0 0 auto;
+  width: 72px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bsf-group-avatar {
+  width: 72px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bsf-group-stack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bsf-group-face {
+  position: relative;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-left: -8px;
+  border-radius: 50%;
+  border: 2px solid var(--bsf-bg1);
+  background: var(--bsf-bg3);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: border-color 0.18s;
+}
+
+.bsf-group-face:first-child {
+  margin-left: 0;
+}
+
+.bsf-group-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  font-size: 0;
+  color: transparent;
+}
+
+.bsf-group-face--more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -8px;
+  background: var(--bsf-bg3);
+  color: var(--bsf-text2);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.bsf-group.is-selected .bsf-group-face {
+  border-color: var(--bsf-blue);
+}
+
+.bsf-group-name {
+  width: 100%;
+  font-size: 12px;
+  color: var(--bsf-text2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsf-group.is-selected .bsf-group-name {
+  color: var(--bsf-blue);
+}
+
+.bsf-group-count {
+  font-size: 11px;
+  color: var(--bsf-text3);
+  line-height: 14px;
+}
+
+/* ------------------------------------------------------------ 页面级 Toast */
+
+/*
+ * 页面级提示（toast.js）。
+ *
+ * 分享成功后浮层会被收起，结果提示必须画在**页面上**，
+ * 与浮层的生命周期完全解耦 —— 画在浮层内部的话用户根本看不到。
+ *
+ * 视觉与交互对齐 Ant Design 的 message / Element Plus 的 Message：
+ *   · 顶部居中（top: 24px），不遮挡用户正在看的内容；
+ *   · 深色胶囊 + 白字，与站点主题无关，任何页面都协调；
+ *   · 左侧语义图标 + 右侧文案；
+ *   · 默认 3s 自动消失，鼠标悬停时暂停倒计时；
+ *   · 多条纵向堆叠，最新的在最上面，最多同时显示 3 条；
+ *   · 进出场是「淡入 + 轻微下滑」（AntD 的 move-up）。
+ */
+.bsf-toast-layer {
+  position: fixed;
+  top: 24px;
+  left: 0;
+  right: 0;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  /* 容器本身不拦截点击，只有 toast 本体可以悬停（用于暂停倒计时） */
+  pointer-events: none;
+}
+
+.bsf-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 460px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  font-size: 14px;
+  line-height: 22px;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS_Regular', 'Helvetica Neue',
+    'Microsoft YaHei', sans-serif;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
+  animation: bsf-toast-in 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.bsf-toast.is-closing {
+  animation: bsf-toast-out 0.2s ease forwards;
+  pointer-events: none;
+}
+
+.bsf-toast-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.bsf-toast-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bsf-toast--success .bsf-toast-icon {
+  color: #52c41a;
+}
+
+.bsf-toast--error .bsf-toast-icon {
+  color: #ff4d4f;
+}
+
+.bsf-toast--warning .bsf-toast-icon {
+  color: #faad14;
+}
+
+.bsf-toast--info .bsf-toast-icon {
+  color: #91d5ff;
+}
+
+@keyframes bsf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bsf-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* ------------------------------------------------------------ 分享评论：浮层 + 上下文条 */
+
+/*
+ * 评论分享浮层。
+ *
+ * 尺寸照抄原生分享浮层（实测原生：宽 515.33 = 514 内容 + 两侧 0.67px 描边，
+ * 圆角 8px，阴影 0 2px 6px rgba(0,0,0,.06)，z-index 2000），
+ * 只是换了个位置弹出来 —— 用户不会觉得「这是另一个东西」。
+ *
+ * 结构上分两层：
+ *   .bsf-cmt-pop        定位用的外壳（不裁剪，小箭头要探到框外面）
+ *   .bsf-cmt-pop__box   真正可见的盒子（圆角 + 描边 + 阴影 + 裁剪）
+ */
+.bsf-cmt-pop {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2000;
+  /* 514px 是面板内容宽（原生浮层就是 514），
+     外面再留出两侧各 1px 的描边 —— 与原生浮层的 515.33px 对齐 */
+  width: 516px;
+  max-width: calc(100vw - 24px);
+  display: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS_Regular', 'Helvetica Neue',
+    'Microsoft YaHei', sans-serif;
+}
+
+.bsf-cmt-pop.is-open {
+  display: block;
+  animation: bsf-cmt-pop-in 0.15s ease;
+}
+
+.bsf-cmt-pop__box {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--bg3, #f1f2f3);
+  border-radius: 8px;
+  background: var(--bg1, #fff);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+/* 小箭头：指向被分享的那条评论 */
+.bsf-cmt-pop__arrow {
+  position: absolute;
+  left: var(--bsf-cmt-arrow-x, 24px);
+  top: -6px;
+  width: 11px;
+  height: 11px;
+  background: var(--bg1, #fff);
+  border-left: 1px solid var(--bg3, #f1f2f3);
+  border-top: 1px solid var(--bg3, #f1f2f3);
+  transform: rotate(45deg);
+}
+
+.bsf-cmt-pop.is-above .bsf-cmt-pop__arrow {
+  top: auto;
+  bottom: -6px;
+  border: none;
+  border-right: 1px solid var(--bg3, #f1f2f3);
+  border-bottom: 1px solid var(--bg3, #f1f2f3);
+}
+
+@keyframes bsf-cmt-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * 顶部上下文条：分享评论时取代页签栏。
+ *
+ * 为什么要换掉页签栏：
+ *   「链接与二维码」页签里是**视频**的预览与二维码，
+ *   分享评论时那套东西会指错对象 —— 用户看到的是评论链接，
+ *   点二维码却扫出视频。宁可少一个页签，也不要给错信息。
+ */
+.bsf-slot--comment .bsf-tabs {
+  display: none;
+}
+
+.bsf-share-head {
+  padding: 10px 30px 12px;
+  border-bottom: 1px solid var(--bsf-line-light);
+  background: var(--bg1, #fff);
+}
+
+.bsf-share-head__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bsf-text1, #18191c);
+}
+
+.bsf-share-head__icon {
+  display: flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--bsf-text3, #9499a0);
+}
+
+.bsf-share-head__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.bsf-share-head__title {
+  flex: none;
+  font-weight: 500;
+}
+
+.bsf-share-head__author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--bsf-text3, #9499a0);
+}
+
+/* 评论摘要：两行封顶（和收端引用框一个规矩） */
+.bsf-share-head__text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--bsf-text2, #61666d);
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* hidden 属性要能压住组件自身的 display（转发按钮是 flex 布局） */
+.bsf-root [hidden] {
+  display: none !important;
+}
+
+/* 窄屏（手机 / 小窗口）：浮层跟着视口收窄，面板内容也一起收 */
+@media (max-width: 560px) {
+  .bsf-cmt-pop .bsf-slot,
+  .bsf-cmt-pop .bsf-body {
+    width: 100%;
+  }
+
+  .bsf-share-head {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

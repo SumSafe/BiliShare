@@ -1,0 +1,92 @@
+{
+  "manifest_version": 3,
+  "name": "分享给好友 · B站视频多选分享",
+  "version": "1.0.0",
+  "description": "在 B 站视频页悬停「分享」按钮即可选择好友头像与昵称，支持多选好友并附上一句评价，全部调用 B 站官方接口。",
+  "icons": {
+    "16": "src/icons/icon16.png",
+    "48": "src/icons/icon48.png",
+    "128": "src/icons/icon128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.bilibili.com/video/*"
+      ],
+      "js": [
+        "src/shared/ext.js",
+        "src/shared/clamp.js",
+        "src/content/md5.js",
+        "src/content/wbi.js",
+        "src/content/api.js",
+        "src/content/recent-store.js",
+        "src/content/contacts.js",
+        "src/content/drag-scroll.js",
+        "src/content/toast.js",
+        "src/content/ui/dom.js",
+        "src/content/ui/icons.js",
+        "src/content/ui/state.js",
+        "src/content/ui/user-item.js",
+        "src/content/ui/recent-strip.js",
+        "src/content/ui/friends-view.js",
+        "src/content/ui/search.js",
+        "src/content/ui/footer.js",
+        "src/content/ui/panel.js",
+        "src/content/comment/comment-bridge.js",
+        "src/content/comment/comment-detect.js",
+        "src/content/comment/comment-menu.js",
+        "src/content/comment/comment-share-button.js",
+        "src/content/comment/comment-panel.js",
+        "src/content/comment/comment-index.js",
+        "src/content/visibility.js",
+        "src/content/layout.js",
+        "src/content/index.js"
+      ],
+      "css": [
+        "src/content/style.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://message.bilibili.com/*"
+      ],
+      "js": [
+        "src/shared/ext.js",
+        "src/shared/clamp.js",
+        "src/content/md5.js",
+        "src/content/wbi.js",
+        "src/content/api.js",
+        "src/content/im/im-detect.js",
+        "src/content/im/im-card.js",
+        "src/content/im/im-watch.js",
+        "src/content/im/im-index.js"
+      ],
+      "css": [
+        "src/content/im/im-style.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content/comment/bridge-main.js"
+      ],
+      "matches": [
+        "https://www.bilibili.com/*"
+      ]
+    }
+  ]
+}

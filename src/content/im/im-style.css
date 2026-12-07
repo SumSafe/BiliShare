@@ -1,0 +1,146 @@
+/**
+ * 私信页的视频卡片样式。
+ *
+ * 视觉规范对齐 B 站站内的 `bili-video-card__wrap`：
+ *   封面 16:9 圆角 + 右下角时长角标 → 标题两行省略 → UP主 + 播放量
+ * 颜色一律走 B 站官方 CSS 令牌（私信页未必定义这些变量，故都带兜底值）。
+ */
+
+/* 让位给卡片的原始三条消息 */
+.bsf-im-hidden {
+  display: none !important;
+}
+
+.bsf-im-card {
+  display: block;
+  width: 260px;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 自己发的消息靠右 */
+.bsf-im-card--right {
+  margin-left: auto;
+}
+
+/* ---- 评论引用（分享评论时，卡片上方的那一段） */
+
+/*
+ * 灰色圆角矩形，最多两行，宽度与卡片一致（不超出卡片）。
+ * 评论里带图时，图片位置用「[分享图片]」占位（由发送端/接收端拼好文案）。
+ *
+ * ⚠️ 底色不能用 --bg2：实测真实私信页 body 背景就是 #F6F7F8（= --bg2），
+ * 用 --bg2 当底色的话灰底框在灰页面上等于隐形。改用 --bg3（#F1F2F3）+ 极淡描边。
+ */
+.bsf-im-card__quote {
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  background: var(--bg3, #f1f2f3);
+  color: var(--text2, #61666d);
+  font-size: 13px;
+  line-height: 18px;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---- 封面 ---- */
+.bsf-im-card__cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--bg2, #f6f7f8);
+}
+
+.bsf-im-card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.bsf-im-card__duration {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* ---- 标题与元信息 ---- */
+.bsf-im-card__info {
+  padding-top: 8px;
+}
+
+.bsf-im-card__title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text1, #18191c);
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bsf-im-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text3, #94969c);
+}
+
+.bsf-im-card__face {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.bsf-im-card__owner {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsf-im-card__dot {
+  opacity: 0.6;
+}
+
+/* ---- 悬停 ---- */
+.bsf-im-card:hover .bsf-im-card__title {
+  color: var(--brand_blue, #00aeec);
+}
+
+.bsf-im-card:hover .bsf-im-card__img {
+  transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bsf-im-card__img {
+    transition: none;
+  }
+}
