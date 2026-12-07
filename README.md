@@ -4,7 +4,7 @@
 
 面板直接注入 B 站**原生分享浮层**内部，因此定位、动画、圆角、阴影、图标全部复用官方样式，不会出现第二套割裂的弹层；「链接与二维码」页签与底部渠道图标行也是原生内容，一行代码都没重画。
 
-面向 **Chrome / Edge / Firefox / Safari**：仓库提供 Chrome 版源码清单与 1.0.0 预编译包；Safari 需在 macOS 上另行打包。
+支持 **Chrome / Edge / Firefox / Safari**。
 
 **当前版本：1.0.0** · [更新日志](CHANGELOG.md)
 
@@ -38,34 +38,73 @@
 
 ## 安装
 
-仓库同时提供源码和 1.0.0 的预编译产物：
+```bash
+npm run pack
+```
 
-| 文件 | 说明 |
-| --- | --- |
-| `manifest.json` + `src/` | 扩展源码，可直接加载 |
-| `bilishare-1.0.0.zip` | ZIP 包，`manifest.json` 在根目录，解压后可加载，也可用于商店上传 |
-| `bilishare-1.0.0.crx` | CRX3 签名包，扩展 ID 由签名私钥决定 |
-| `bilishare-1.0.0.xpi` | Firefox 用 XPI 包（本质是改后缀的 ZIP），正式版 Firefox 需要 Mozilla 签名 |
-| `logo.png` | 项目图标源文件 |
+`npm run pack` 按各浏览器**官方分发格式**出包，后缀与官方一致：
+
+| 产物 | 官方格式 | 用途 |
+| --- | --- | --- |
+| `dist/chrome/` | 解压目录 | 开发者模式加载 / 调试 |
+| `dist/bilishare-1.0.0.zip` | ZIP（`manifest.json` 在根） | Chrome Web Store 上传，上传后由商店签名转成 CRX |
+| `dist/bilishare-1.0.0.crx` | CRX3（`Cr24` + protobuf 头 + RSA-SHA256 签名） | 企业策略 / 自托管安装，等价于 `--pack-extension` |
+| `dist/firefox/` | 解压目录 | `about:debugging` 临时载入 |
+| `dist/bilishare-1.0.0.xpi` | XPI（本质是改了后缀的 ZIP） | 提交 AMO / 签名后自托管分发 |
+| `dist/safari/` | 打包器输入目录 | 交给 macOS 上的 `safari-web-extension-packager` |
+
+**只要一个 zip，给用户自己解压加载（不走审核）**：
+
+```bash
+npm run zip        # 等价于 node tools/pack.mjs --zip-only
+```
+
+只产出 `dist/bilishare-1.0.0.zip` + `dist/安装说明.txt`（给最终用户的三步说明），不生成 `.crx` / `.xpi`，也不碰 `dist/` 里已有的其他产物。zip 内 `manifest.json` 在根目录，用户解压后「加载已解压的扩展程序」即可使用；同一份 zip 也可直接上传商店，两边内容完全一致。
 
 ### Chrome / Edge
 
-1. 打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）
+1. 打开 `chrome://extensions/`
 2. 右上角开启「开发者模式」
-3. 点击「加载已解压的扩展程序」，选择本仓库根目录（含 `manifest.json` 的那一层）
-4. 也可以解压 `bilishare-1.0.0.zip` 后选择解压目录
+3. 点击「加载已解压的扩展程序」，选择 `dist/chrome/` 目录（含 `manifest.json` 的那一层）
+
+> 直接加载本项目根目录也可以 —— 根 `manifest.json` 就是 Chrome 版清单。
+>
+> `.crx` 的扩展 ID 由签名私钥决定（换钥 = 换扩展）。私钥解析顺序：`CRX_KEY` 环境变量 -> `.keys/chrome.pem`（Chrome「打包扩展程序」原生私钥）-> `.keys/bilishare.pem`（首次运行自动生成）。私钥已加入 `.gitignore`，务必单独备份。
 
 **装了 `.crx` 却提示「This extension is not listed in the Chrome Web Store and may have been added without your knowledge」，开关还是灰的？**
 
-这是 Chrome 自 M75 起的商店托管策略：非商店来源的 CRX 会被记为 remote install（`Secure Preferences` 里 `disable_reasons = 256`）并强制禁用。本机自用请走上面的解压加载方式。
+这是 Chrome 自 M75 起的商店托管策略，跟包有没有坏无关：非商店来源的 CRX 会被记为 remote install（`Secure Preferences` 里 `disable_reasons = 256`）并强制禁用，点开关也开不了。本机自用请走解压加载：
+
+1. `chrome://extensions/` -> 找到那条 1.0.0 -> 移除
+2. 右上角开启「开发者模式」
+3. 「加载已解压的扩展程序」-> 选 `dist/chrome`（或项目根目录）
 
 想让扩展以「正式安装」的形态存在，只有两条路：上架 Chrome Web Store（可用 Unlisted），或用企业策略把扩展 ID 写进 `ExtensionInstallAllowlist`。
 
-### Firefox / Safari
+### Firefox
 
-Firefox 可用仓库里的 `.xpi`；正式版 Firefox 只接受经 AMO 签名的扩展，自签名包需要先在 AMO 提交。Safari 扩展随原生 App 分发，需要在 macOS 上用 `xcrun safari-web-extension-packager` 生成 Xcode 工程后打包，仓库不含该工程。
+`dist/firefox/` 是 Firefox 版清单（事件页而非 Service Worker，带 `browser_specific_settings.gecko.id` 与 `data_collection_permissions`）。
 
-仓库根目录的 `manifest.json` 是 Chrome MV3 清单；其他浏览器的清单适配不在本次开源快照中。
+- 临时安装：打开 `about:debugging#/runtime/this-firefox` -> 「临时载入附加组件」-> 选 `dist/firefox/manifest.json`
+- 提交前自检：`cd dist/firefox && npx web-ext lint --source-dir .`
+- 正式提交：AMO 接收 `.zip` 或 `.xpi`（两者内容一致，XPI 只是官方后缀）
+- 签发可分发包：`npx web-ext sign --source-dir dist/firefox --artifacts-dir dist --api-key <key> --api-secret <secret>`，Mozilla 签名后的 `.xpi` 才能被正式版 Firefox 安装
+
+### Safari
+
+Safari 扩展**没有**独立的安装包格式：官方要求扩展随原生 App 一起分发（`.app` / App Store），必须用 Xcode 自带的打包器生成工程，因此只能在 macOS 上出包：
+
+```bash
+xcrun safari-web-extension-packager dist/safari \
+  --project-location dist/safari-app \
+  --app-name BiliShare \
+  --bundle-identifier com.workbuddy.bilishare \
+  --macos-only --swift --copy-resources --no-open --no-prompt --force
+```
+
+生成的 Xcode 工程 Archive 后导出 `.app`（或上传 App Store Connect），用户装上 App，Safari 里即出现该扩展。
+
+三个平台的差异全部由 `tools/manifests/` 里的**覆盖片段**生成，`manifest.json` 只有一份源文件。
 
 ---
 
@@ -394,7 +433,7 @@ data-bsf-rpid / -oid / -root           readComment(el)
 
 兜底扫描刻意**不进重试队列** —— 下一秒还会再扫，没必要为此空转 `setTimeout(0)`。
 效果：按钮与评论在同一帧出现（实测同一 500ms 采样里 `renderers=6, holder=6`），
-而不再依赖用户点击或 10 秒轮询。开发阶段有一条专门的断言守着这个时序
+而不再依赖用户点击或 10 秒轮询。`verify-comment3.mjs` 里有一条专门的断言守着这个时序
 （评论出现后 1.2 秒内、全程不点任何东西，按钮必须已经就位）。
 
 #### 浮层：搬 DOM，不复制 DOM
@@ -853,15 +892,48 @@ src/
         ├── im-watch.js        MutationObserver 调度 + 渲染 / 让位 + 统计
         ├── im-index.js        入口
         └── im-style.css       卡片样式
+tools/
+├── loader.mjs                 Playwright 加载扩展的启动器
+├── verify.mjs                 结构与页签切换验证（真实站点，16 项断言）
+├── e2e-stub.mjs               打桩登录态的端到端验证（47 项断言）
+├── verify-ui.mjs              交互与布局验证（打桩登录态，67 项断言）
+├── verify-im.mjs              私信页视频卡片渲染验证（仿真私信页，53 项断言）
+├── verify-comment.mjs         「分享评论」端到端验证（真实视频页，22 项断言）
+├── verify-comment2.mjs        「分享评论」加载更多 / 楼中楼验证（25 项断言）
+├── verify-comment3.mjs        「评论操作栏分享按钮」验证（23 项断言）
+├── manifests.mjs              多浏览器清单生成（合并 / 删除 / 覆盖）
+├── manifests/                 Firefox / Safari 的清单覆盖片段
+├── pack.mjs                   官方格式打包（ZIP / CRX3 / XPI，自实现无外部依赖）
+└── gen-icons.mjs              由根目录 logo.png 生成 16 / 48 / 128 三档图标
 ```
 
 ---
 
-## 验证记录
+## 开发与验证
 
-以下是开发阶段做过的验证清单。验证脚本、打包脚本与多浏览器清单适配未包含在本次开源快照中，这里保留断言记录供二次开发参考。
+```bash
+npm install
+```
 
-界面交互曾覆盖的显隐场景：打开 -> 布局 -> 拖动翻找 -> 鼠标移入 -> 点好友 ->
+### 全量回归
+
+```bash
+npm test
+```
+
+依次跑七套验证：
+
+| 脚本 | 场景 | 断言 |
+| --- | --- | --- |
+| `node tools/verify.mjs` | 真实站点（未登录），验证**没有破坏原生浮层** | 16 |
+| `node tools/e2e-stub.mjs` | 打桩登录态，验证数据链路、私信构造与分享合集 | 47 |
+| `node tools/verify-ui.mjs` | 打桩登录态，真实鼠标 / 键盘驱动，验证**交互与布局** | 67 |
+| `node tools/verify-im.mjs` | 仿真私信页，验证**视频链接渲染成卡片** | 53 |
+| `node tools/verify-comment.mjs` | 真实视频页，验证**「分享评论」全链路** | 22 |
+| `node tools/verify-comment2.mjs` | 真实视频页，验证**「加载更多」与楼中楼**也能分享 | 25 |
+| `node tools/verify-comment3.mjs` | 真实视频页，验证**操作栏的分享按钮**（外观 / 位置 / 免交互出现 / 点击 / 发送） | 23 |
+
+`verify-ui.mjs` 覆盖的显隐场景：打开 -> 布局 -> 拖动翻找 -> 鼠标移入 -> 点好友 ->
 聚焦评价框 -> **搜索框里敲真实 ASCII 字符（核心回归）** -> 焦点回到按钮后按任意键（核心回归）->
 鼠标离开 -> 点「分享」按钮 -> 页签切换 -> 发送 -> 最近分享合集 -> **一键清空分享记录**。
 
@@ -874,7 +946,7 @@ src/
 - 多人分享后出现**最近分享合集**，点一下一键全选；
 - 点「清空」后**最近联系人整栏消失**，且扩展存储里的分享记录**真的被删除**。
 
-收端场景曾覆盖：
+`verify-im.mjs` 覆盖的收端场景：
 
 - 私信页的**纯视频链接消息**被渲染成一张卡片（封面 / 标题 / 时长 / UP主 / 播放量都对）；
 - **只留卡片**：原链接消息正文隐藏，**整行保留**（头像还在，像官方发的一张卡）；
@@ -891,7 +963,7 @@ src/
 - 引用框的**底色与页面背景不同**（否则灰底框在灰页面上隐形）、
   **内容区真的只有两行高**、超长评论被**截断并以省略号收尾**。
 
-「分享评论」全链路曾覆盖（**真实视频页** + 扩展，只桩 nav/followings/send_msg）：
+`verify-comment.mjs` 覆盖的「分享评论」全链路（**真实视频页** + 扩展，只桩 nav/followings/send_msg）：
 
 - 点开评论的「更多」菜单后，菜单里**多出「分享评论」**，且**排在「复制评论链接」之后**；
 - **主世界桥**拿到了那条评论的 `rpid`（证明隔离世界 -> 主世界这条路真的通了）；
@@ -902,7 +974,7 @@ src/
 - **发送出去的是评论链接**（带 `comment_on=1&comment_root_id=…&comment_id=…#reply…`）+ **评价**两条；
 - 发送后浮层收起。
 
-**操作栏的分享按钮**曾覆盖（同样是真实视频页 + 打桩）：
+`verify-comment3.mjs` 覆盖**操作栏的分享按钮**（同样是真实视频页 + 打桩）：
 
 - **不点任何东西**：评论渲染出来之后 1.2 秒内，所有评论的按钮必须已经就位（守着整块插入那个坑）；
 - 每条评论（含加载更多、楼中楼）的操作栏里都长出按钮，DOM 顺序是 `#reply -> 分享 -> #more`；
@@ -940,7 +1012,7 @@ Chrome 137+ 已禁用 `--load-extension` 命令行开关。当前做法是：
 - 通过 CDP 的 `Extensions.loadUnpacked` 加载
 - **必须移除 Playwright 默认注入的 `--disable-extensions`**（否则连 CDP 加载的扩展一起被禁用）
 
-这是开发阶段自动化验证用的加载方式；日常使用走「开发者模式 -> 加载已解压的扩展程序」即可。
+详见 `tools/loader.mjs` 的注释。脚本默认使用 Playwright 自带 Chromium；需要指定本机 Chrome 时设置环境变量 `CHROME_PATH`。
 
 ---
 

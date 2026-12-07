@@ -1,7 +1,20 @@
-.keys/
-*.pem
+# 依赖
 node_modules/
+
+# 构建产物
 dist/
-*.log
+
+# CRX 签名私钥（决定 Chrome 扩展 ID，切勿提交）
+.keys/
+
+# Playwright 临时浏览器配置（测试用）
+.pw*/
+
+# 调试脚本产出的截图
+tools/shot-*.png
+
+# 系统与编辑器
 .DS_Store
 Thumbs.db
+*.log
+.workbuddy/

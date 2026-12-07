@@ -1,0 +1,31 @@
+{
+  "name": "bilishare",
+  "version": "1.0.0",
+  "description": "B站视频多选分享扩展：悬停分享按钮即可选择好友并附上评价，全部调用 B 站官方接口",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack": "node tools/pack.mjs",
+    "zip": "node tools/pack.mjs --zip-only",
+    "verify": "node tools/verify.mjs",
+    "verify:ui": "node tools/verify-ui.mjs",
+    "verify:im": "node tools/verify-im.mjs",
+    "verify:comment": "node tools/verify-comment.mjs",
+    "verify:comment2": "node tools/verify-comment2.mjs",
+    "verify:comment3": "node tools/verify-comment3.mjs",
+    "e2e": "node tools/e2e-stub.mjs",
+    "test": "node tools/verify.mjs && node tools/e2e-stub.mjs && node tools/verify-ui.mjs && node tools/verify-im.mjs && node tools/verify-comment.mjs && node tools/verify-comment2.mjs && node tools/verify-comment3.mjs",
+    "icons": "node tools/gen-icons.mjs"
+  },
+  "keywords": [
+    "bilibili",
+    "chrome-extension",
+    "firefox-extension",
+    "safari-extension",
+    "share"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.64.1"
+  }
+}

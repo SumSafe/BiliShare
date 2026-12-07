@@ -1,0 +1,22 @@
+{
+  "_comment": "Firefox 覆盖项。合并规则：对象递归合并，数组整体替换，null 表示删除该键。",
+  "background": {
+    "service_worker": null,
+    "scripts": [
+      "src/shared/ext.js",
+      "src/background/service-worker.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "bilishare@workbuddy.dev",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ],
+        "optional": []
+      }
+    }
+  }
+}
